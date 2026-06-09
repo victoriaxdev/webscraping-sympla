@@ -18,24 +18,28 @@ if response.status_code != 200:
 soup = BeautifulSoup(response.text, "html.parser")
 
 # Scraping
-cards = soup.find_all("div", class_="pn67h18")
+cards = soup.find_all("div")
 
 eventos = []
 
 for card in cards:
     try:
-        nome = card.find("h3").get_text(strip=True)
-        local = card.find("p").get_text(strip=True)
+        nome_tag = card.find("h3")
+        local_tag = card.find("p")
 
-        data = card.find(
-            "div",
-            class_="qtfy415 qtfy413 qtfy416"
-        ).get_text(strip=True)
+        data_tag = card.find("div")
+
+        if not nome_tag or not local_tag or not data_tag:
+            continue
+
+        nome = nome_tag.get_text(strip=True)
+        local = local_tag.get_text(strip=True)
+        data = data_tag.get_text(strip=True)
 
         eventos.append((nome, data, local))
 
-    except Exception as erro:
-        print(erro)
+    except:
+        continue
 
 # Remoção de duplicados
 eventos = list(set(eventos))
@@ -75,28 +79,24 @@ CREATE TABLE IF NOT EXISTS Metadados (
 def classificar_tipo(nome):
     nome = nome.lower()
 
-    if any(p in nome for p in [
-        "música", "violões", "concerto",
-        "orquestra", "symphonic", "rock",
-        "bee gees", "pearl jam"
-    ]):
+    if any(p in nome for p in ["música", "concerto", "rock", "orquestra"]):
         return "Música"
-
-    elif "cabaret" in nome or "teatro" in nome:
+    
+    elif "teatro" in nome:
         return "Teatro"
-
+    
     elif "circo" in nome:
         return "Arte Circense"
-
+    
     elif "festival" in nome:
         return "Festival"
-
+    
     elif "curso" in nome or "aula" in nome:
         return "Educacional"
-
+    
     elif any(p in nome for p in ["show", "festa"]):
         return "Evento Musical"
-
+    
     else:
         return "Outros"
 
@@ -104,14 +104,7 @@ def classificar_tipo(nome):
 def gerar_metadado(nome, local):
     texto = (nome + " " + local).lower()
 
-    if any(p in texto for p in [
-        "arena",
-        "parque",
-        "praia",
-        "jardim",
-        "areninha",
-        "circo"
-    ]):
+    if any(p in texto for p in ["arena", "parque", "praia", "jardim", "circo"]):
         return "Ao ar livre"
 
     return "Ambiente fechado"
@@ -130,18 +123,12 @@ for nome, data, local in eventos:
     id_evento = cursor.lastrowid
 
     cursor.execute(
-        """
-        INSERT INTO DadosEventos (id_evento, data, localizacao)
-        VALUES (?, ?, ?)
-        """,
+        "INSERT INTO DadosEventos (id_evento, data, localizacao) VALUES (?, ?, ?)",
         (id_evento, data, local)
     )
 
     cursor.execute(
-        """
-        INSERT INTO Metadados (id_evento, metadado)
-        VALUES (?, ?)
-        """,
+        "INSERT INTO Metadados (id_evento, metadado) VALUES (?, ?)",
         (id_evento, metadado)
     )
 
@@ -150,14 +137,9 @@ conexao.commit()
 
 # CONSULTA 1 - dados completos dos eventos
 cursor.execute("""
-SELECT
-e.nome,
-e.tipo,
-d.data,
-d.localizacao
+SELECT e.nome, e.tipo, d.data, d.localizacao
 FROM Eventos e
-INNER JOIN DadosEventos d
-ON e.id = d.id_evento
+INNER JOIN DadosEventos d ON e.id = d.id_evento
 """)
 
 for linha in cursor.fetchall():
@@ -165,13 +147,9 @@ for linha in cursor.fetchall():
 
 # CONSULTA 2 - 2 primeiros eventos por data
 cursor.execute("""
-SELECT
-e.nome,
-d.data,
-d.localizacao
+SELECT e.nome, d.data, d.localizacao
 FROM Eventos e
-INNER JOIN DadosEventos d
-ON e.id = d.id_evento
+INNER JOIN DadosEventos d ON e.id = d.id_evento
 ORDER BY d.data ASC
 LIMIT 2
 """)
@@ -181,13 +159,9 @@ for linha in cursor.fetchall():
 
 # CONSULTA 3 - eventos do Rio de Janeiro
 cursor.execute("""
-SELECT
-e.nome,
-d.data,
-d.localizacao
+SELECT e.nome, d.data, d.localizacao
 FROM Eventos e
-INNER JOIN DadosEventos d
-ON e.id = d.id_evento
+INNER JOIN DadosEventos d ON e.id = d.id_evento
 WHERE LOWER(d.localizacao) LIKE '%rio de janeiro%'
 """)
 
@@ -196,12 +170,9 @@ for linha in cursor.fetchall():
 
 # CONSULTA 4 - eventos ao ar livre
 cursor.execute("""
-SELECT
-e.nome,
-m.metadado
+SELECT e.nome, m.metadado
 FROM Eventos e
-INNER JOIN Metadados m
-ON e.id = m.id_evento
+INNER JOIN Metadados m ON e.id = m.id_evento
 WHERE LOWER(m.metadado) = 'ao ar livre'
 """)
 
@@ -210,12 +181,9 @@ for linha in cursor.fetchall():
 
 # CONSULTA 5 - todos os metadados
 cursor.execute("""
-SELECT
-e.nome,
-m.metadado
+SELECT e.nome, m.metadado
 FROM Eventos e
-INNER JOIN Metadados m
-ON e.id = m.id_evento
+INNER JOIN Metadados m ON e.id = m.id_evento
 """)
 
 for linha in cursor.fetchall():
